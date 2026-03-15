@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animal Kingdom: Wild Evolution</title>
+    <style>
+        :root {
+            --savanna-dark: #1a1a0f;
+            --common: #95a5a6; --rare: #3498db; --epic: #f1c40f; --legend: #e74c3c;
+            --secret-bg: #000; --secret-gold: #ffcc00; /* シークレット用カラー */
+            --gold: #ffcc00; --text: #ecf0f1;
+        }
+        body { background: var(--savanna-dark); color: var(--text); font-family: 'Verdana', sans-serif; margin: 0; padding: 10px; user-select: none; touch-action: manipulation; }
+        #game-container { max-width: 500px; margin: auto; background: #2c2c1e; border-radius: 20px; border: 4px solid #5d5d3d; overflow: hidden; position: relative; height: 95vh; display: flex; flex-direction: column; }
+        
+        #status-bar { background: rgba(0,0,0,0.8); padding: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--gold); }
+        .coin-display { color: var(--gold); font-weight: bold; font-size: 20px; text-shadow: 0 0 5px rgba(0,0,0,0.5); }
+
+        .screen { display: none; padding: 15px; flex: 1; overflow-y: auto; }
+        .active { display: flex; flex-direction: column; }
+
+        .dex-grid {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+            background: rgba(0,0,0,0.4); padding: 10px; border-radius: 12px;
+            margin-bottom: 15px; height: 300px; overflow-y: auto; border: 1px solid rgba(255,255,255,0.1);
+        }
+        .card { background: #3e3e2e; border-radius: 8px; border: 2px solid transparent; text-align: center; cursor: pointer; padding: 4px; position: relative; }
+        .card.locked { filter: grayscale(1) brightness(0.3); }
+        .card.selected { border-color: #fff; box-shadow: 0 0 10px #fff; }
+        .type-badge { font-size: 8px; padding: 1px 3px; border-radius: 3px; color: #000; font-weight: bold; position: absolute; top: 2px; right: 2px; z-index: 10; }
+
+        /* シークレットタグのアニメーション */
+        @keyframes rainbow-border {
+            0% { border-color: #f1c40f; } 50% { border-color: #e74c3c; } 100% { border-color: #f1c40f; }
+        }
+        .rarity-tag-secret { 
+            background: var(--secret-bg) !important; 
+            color: var(--secret-gold) !important; 
+            border: 1px solid var(--secret-gold);
+            font-weight: bold;
+            box-shadow: 0 0 5px var(--secret-gold);
+            animation: rainbow-border 2s infinite linear;
+        }
+
+        .gacha-box { background: #3e3e2e; border: 2px solid var(--gold); border-radius: 15px; padding: 15px; text-align: center; }
+        .btn { padding: 12px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; }
+        .btn-battle { background: linear-gradient(to bottom, #e67e22, #d35400); color: white; width: 100%; font-size: 1.2rem; margin-top: 10px; box-shadow: 0 4px #a04000; }
+        .btn-reset { background: #c0392b; color: white; font-size: 10px; padding: 5px; margin-top: 15px; opacity: 0.5; border-radius: 5px; width: fit-content; align-self: center; }
+
+        #overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 9000; }
+        #modal {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 85%; max-height: 85vh; overflow-y: auto; background: #fff; color: #222;
+            padding: 20px; border-radius: 20px; z-index: 9999; box-sizing: border-box;
+        }
+        .close-btn { width: 100%; padding: 15px; background: #222; color: #fff; border: none; border-radius: 10px; font-weight: bold; margin-top: 15px; }
+        .rarity-tag { display: inline-block; padding: 2px 8px; border-radius: 5px; color: white; font-size: 12px; margin-bottom: 10px; }
+
+        .hp-bar { width: 80%; height: 15px; background: #111; border-radius: 10px; overflow: hidden; border: 2px solid #555; margin: 5px auto; }
+        .hp-fill { height: 100%; width: 100%; background: #2ecc71; transition: 0.3s; }
+        .animal-img { width: 120px; height: 120px; object-fit: contain; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="status-bar">
+        <span>🐾 Animal Kingdom</span>
+        <div class="coin-display">💰 <span id="coin-amount">0</span></div>
+    </div>
+
+    <div id="menu-screen" class="screen active">
+        <div style="font-size: 14px; color: var(--gold); margin-bottom: 5px;">【 図鑑 】タップで詳細 / 長押しで相棒</div>
+        <div class="dex-grid" id="dex-grid"></div>
+        <div class="gacha-box" style="margin-top: 10px;">
+    <button class="btn" style="width:100%; background: linear-gradient(to bottom, #f1c40f, #f39c12); color: #000; font-size: 1.1rem;" onclick="openGachaSelect()">✨ ガチャを引く</button>
+</div>
+            <div style="margin-bottom:10px; font-size:14px;">ーー ガチャで新種を召喚！ ーー</div>
+            <div style="display:flex; gap:10px;">
+                <button class="btn" style="flex:1; background:#fff;" onclick="playGacha(1)">1回 (100)</button>
+                <button class="btn" style="flex:1; background:var(--gold);" onclick="playGacha(10)">10連 (1000)</button>
+            </div>
+        </div>
+        <button class="btn btn-reset" onclick="requestDataReset()">データをリセット</button>
+        <button class="btn btn-battle" onclick="startBattle()">野生の王国へ探索</button>
+    </div>
+
+    <div id="battle-screen" class="screen">
+        <div style="text-align:right;">
+            <div id="e-name" style="font-size:12px;"></div>
+            <div class="hp-bar"><div id="e-hp-fill" class="hp-fill"></div></div>
+        </div>
+        <center><img id="e-img" class="animal-img"></center>
+        
+        <div style="text-align:center; margin: 5px 0;">
+            <div id="turn-count" style="font-size:12px; color:var(--gold);">1ターン目</div>
+            <div id="hint-display" style="font-size:16px; font-weight:bold; color:#bdc3c7;">--</div>
+        </div>
+
+        <div id="battle-log" style="font-size:14px; background:rgba(0,0,0,0.5); padding:10px; border-radius:10px; margin:5px 0; min-height:60px; display:flex; align-items:center; justify-content:center; white-space: pre-wrap; text-align: center;">VS 開始！</div>
+        
+        <center><img id="p-img" class="animal-img"></center>
+        <div>
+            <div id="p-name" style="font-size:14px; font-weight:bold; color:var(--gold);"></div>
+            <div class="hp-bar"><div id="p-hp-fill" class="hp-fill"></div></div>
+        </div>
+        <div id="gacha-modal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); width:90%; max-width:400px; background:#2c2c1e; border:4px solid var(--gold); border-radius:20px; z-index:10000; padding:20px; box-sizing:border-box;">
+    <h3 style="text-align:center; color:var(--gold); margin-top:0;">どのガチャを引く？</h3>
+    
+    <div style="display:flex; flex-direction:column; gap:15px;">
+        <button class="btn" style="background:#fff; color:#000;" onclick="playGacha(1, 1)">
+            第1弾：スタンダード<br><span style="font-size:12px; opacity:0.7;">(100コイン)</span>
+        </button>
+        
+        <button class="btn" style="background:var(--gold); color:#000;" onclick="playGacha(1, 2)">
+            第2弾：ワイルドサバンナ<br><span style="font-size:12px; opacity:0.7;">(100コイン)</span>
+        </button>
+    </div>
+
+    <button class="close-btn" style="background:#555; margin-top:20px;" onclick="closeGachaSelect()">戻る</button>
+</div>
+<div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:15px;">
+            <button class="btn" style="background:#e67e22; color:white;" onclick="handleFight(0)">✊ 力</button>
+            <button class="btn" style="background:#27ae60; color:white;" onclick="handleFight(1)">✌️ 技</button>
+            <button class="btn" style="background:#2980b9; color:white;" onclick="handleFight(2)">✋ 守</button>
+        </div>
+    </div>
+</div>
+
+<div id="overlay" onclick="closeModal()"></div>
+<div id="modal">
+    <div id="m-rarity" class="rarity-tag"></div>
+    <img id="m-img-display" style="width:100%; height:150px; object-fit:cover; border-radius:10px; margin-bottom:10px;">
+    <h2 id="m-name" style="margin:0; color:#222;"></h2>
+    <div id="m-type" style="font-weight:bold; color:#666; margin-bottom:10px;"></div>
+    <div id="m-spec-container" style="display:flex; justify-content:space-around; background:#f0f0f0; padding:10px; border-radius:10px; margin-bottom:10px;">
+        <div style="text-align:center; color:#222;">体力<br><b id="m-hp" style="color:#2ecc71; font-size:20px;"></b></div>
+        <div style="text-align:center; color:#222;">攻撃<br><b id="m-atk" style="color:#e74c3c; font-size:20px;"></b></div>
+    </div>
+    <div id="m-desc" style="font-size:13px; line-height:1.5; color:#444;"></div>
+    <button class="close-btn" onclick="closeModal()">閉じる</button>
+</div>
+
+<script>
+    const TYPE = {
+        ATK: { name: "アタック", color: "#ff4d4d" },
+        DEF: { name: "ディフェンス", color: "#4dff4d" },
+        BAL: { name: "バランス", color: "#ffff4d" }
+    };
+
+    const RARITY = {
+        COMMON: { name: "COMMON", weight: 60, color: "#95a5a6", minC: 15, maxC: 25 },
+        RARE: { name: "RARE", weight: 25, color: "#3498db", minC: 40, maxC: 70 },
+        EPIC: { name: "EPIC", weight: 12, color: "#f1c40f", minC: 100, maxC: 200 },
+        LEGEND: { name: "LEGEND", weight: 3, color: "#e74c3c", minC: 500, maxC: 1000 },
+        SECRET: { name: "SECRET", weight: 0, color: "#ffcc00", minC: 5000, maxC: 10000 }
+    };
+
+    const MASTER_DATA = [
+        { id: 0, name: "ホンドタヌキ", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 120, atk: 30, gachaType: 1,unlocked: true, desc: "食肉目イヌ科。日本の里山に住む。雑食性で環境適応能力が高い。", img: "https://sanukimannoupark.securesite.jp/zukan/media/filter/l/img/56f7bcde14f42.png" },
+        { id: 1, name: "イエネコ", rarity: RARITY.COMMON, type: TYPE.ATK, hp: 100, atk: 40, gachaType: 1,unlocked: true, desc: "食肉目ネコ科。リビアヤマネコが家畜化された姿。", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/%E9%87%8E%E8%89%AF%E7%8C%AB%EF%BC%88%E7%9B%B8%E6%A8%A1%E5%B7%9D%E6%B2%BF%E3%81%84%EF%BC%89.jpg/1280px-%E9%87%8E%E8%89%AF%E7%8C%AB%EF%BC%88%E7%9B%B8%E6%A8%A1%E5%B7%9D%E6%B2%BF%E3%81%84%EF%BC%89.jpg" },
+        { id: 2, name: "ホルスタイン", rarity: RARITY.COMMON, type: TYPE.DEF, hp: 180, atk: 20,gachaType: 1, unlocked: true, desc: "偶蹄目ウシ科。主に乳牛として飼われている。", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ45dcE5cSiOy2VAIfd5Y9RwgzopHoqTSGNoqaCAaB-xmczNkX-m78CDB4dvjyipVspYCg-5-RuojNUiemvwM3fhlX9BvVJUy-RTa3Y5RycrQ&s=10" },
+        { id: 3, name: "ライオン", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 220, atk: 75, gachaType: 1,unlocked: false, desc: "食肉目ネコ科。百獣の王。一撃で獲物を仕留めるパワーを持つ。<王の威圧>グーで発動。相手の攻撃力を下げる。", img: "https://animal-frontier.com/wp-content/uploads/2025/09/image-18-800x800.png", skill: { name: "王の威圧", trigger: 0, effect: "atk_down", value: 15 } },
+        { id: 4, name: "コモドドラゴン", rarity: RARITY.RARE, type: TYPE.BAL, hp: 160, atk: 55, gachaType: 1,unlocked: false, desc: "有鱗目オオトカゲ科。世界最大のトカゲ。毒を持ち、獲物を執拗に追跡する。<毒牙>チョキで発動。相手に継続ダメージを与える。", img: "https://upload.wikimedia.org/wikipedia/commons/4/4e/Varanus_komodoensis_%282%29.jpg", skill: { name: "毒牙", trigger: 1, type: "DOT", power: 10, duration: 3 } },
+        { id: 5, name: "ホホジロザメ", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 250, atk: 85, gachaType: 1,unlocked: false, desc: "ネズミザメ目ネズミザメ科。大海の捕食者。ずらりと並ぶ歯に、高い瞬発力を持つ凶暴な怪物。<凶暴化>体力が減ると発動。攻撃力が増加する。", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSG-h0XqDCTQfcpPtlPArN36cJ0XN_dSkgwZVq1SiTMQ&s=10", skill: { name: "凶暴化", type: "PASSIVE_HP", threshold: 0.5, value: 40 } },
+        { id: 6, name: "イリエワニ", rarity: RARITY.EPIC, type: TYPE.DEF, hp: 280, atk: 70,gachaType: 1, unlocked: false, desc: "ワニ目クロコダイル科。現生最大のワニ。噛む力は生物界最強クラス。", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKF5dOB22s8HB2sEIa8UaKe1MdxPJy8AkC8ImHUo9gPg&s=10" },
+        { id: 7, name: "シロサイ", rarity: RARITY.EPIC, type: TYPE.DEF, hp: 350, atk: 50, gachaType: 1,unlocked: false, desc: "奇蹄目サイ科。生ける重戦車。厚い皮は並の攻撃を通さない。", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcROjeRfzkK3EXdu6o_kwHk2IA7KjeRUCYsdNb2cYRQ2Ww&s=10" },
+        { id: 8, name: "チーター", rarity: RARITY.RARE, type: TYPE.ATK, hp: 130, atk: 70, gachaType: 1,unlocked: false, desc: "食肉目ネコ科。地上最速の動物。時速100km超のダッシュ力で獲物を追い詰める。", img: " https://www.ecochil.net/wp-content/uploads/2024/06/yokohama2406zoo-eyecatchi.jpg" },
+        { id: 9, name: "アカカンガルー", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 150, atk: 45, gachaType: 1,unlocked: false, desc: "カンガルー目カンガルー科。草原のキックボクサー。尻尾を第3の脚として使い、強力なラッシュを放つ。", img: "https://upload.wikimedia.org/wikipedia/commons/5/5d/RedRoo.JPG" },
+        { id: 10, name: "ヒクイドリ", rarity: RARITY.RARE, type: TYPE.ATK, hp: 140, atk: 65, gachaType: 1,unlocked: false, desc: "ダチョウ目ヒクイドリ科。「世界一危険な鳥」。鋭い爪による蹴りは致命傷を与える威力がある。", img: " https://upload.wikimedia.org/wikipedia/commons/e/e1/Southern_Cassowary_in_rainforest.jpg" },
+        { id: 11, name: "ヒョウ", rarity: RARITY.RARE, type: TYPE.BAL, hp: 170, atk: 60,gachaType: 1, unlocked: false, desc: "食肉目ネコ科。樹上の忍者ハンター。姿を消し、一瞬で仕留めることができる。。", img: " https://upload.wikimedia.org/wikipedia/commons/a/a1/Namibie_Etosha_Leopard_01edit.jpg" },
+        { id: 12, name: "オオアナコンダ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 210, atk: 50, gachaType: 1,unlocked: false, desc: "有鱗目ボア科。世界最大級の蛇。川に潜み、獲物に巻き付いて締め落とす。", img: " https://s.yimg.jp/i/kids/zukan/photo/animal/reptiles/0071/640_480.jpg" },
+        { id: 13, name: "ホッキョクグマ", rarity: RARITY.EPIC, type: TYPE.BAL, hp: 280, atk: 80, gachaType: 1,unlocked: false, desc: "食肉目クマ科。氷上の絶対王者。肉食特化の牙と剛腕で相手を殴殺する！<ブリザードベアークロー>グーで発動。通常攻撃の1.5倍の威力を叩き出す。", img: " https://japan.nordisk.eu/cdn/shop/files/Polar.bear.profile_2ebd9425-2251-4e19-907c-799141746dc7.jpg?v=1717421498&width=772", skill: { name: "ブリザードベアークロー", trigger: 0, type: "ATK_MULTIPLIER", multiplier: 1.5 } },
+        { id: 14, name: "セイウチ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 260, atk: 40, gachaType: 1,unlocked: false, desc: "食肉目セイウチ科。巨大な牙を持つ海獣。厚い皮下脂肪が鎧の役割を果たす。", img: " https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQH3AVton1qomQ4fvSlpQ78Ul_Zn2WkrBA6Ux_cdyMvQQ&s=10" },
+        { id: 15, name: "ハイイロオオカミ", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 140, atk: 50,gachaType: 1, unlocked: false, desc: "食肉目イヌ科。高い知能と連携能力を持つ。持久力に優れ、獲物を限界まで追い詰める。", img: "https://upload.wikimedia.org/wikipedia/commons/a/ad/4-10-12-wolf-1_%28cropped%29.jpg" },
+        { id: 16, name: "アフリカスイギュウ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 240, atk: 55, gachaType: 1,unlocked: false, desc: "偶蹄目ウシ科。サバンナで最も恐れられる草食獣の一つ。非常に気性が荒く、ライオンさえ返り討ちにする。", img: "https://pictureanimal.com/wiki-image/1080/152337447739457538.jpeg " },
+        { id: 17, name: "クズリ", rarity: RARITY.RARE, type: TYPE.ATK, hp: 150, atk: 70,gachaType: 1, unlocked: false, desc: "食肉目イタチ科。小さな森の悪魔。恐れ知らずで、自分より数倍大きな熊から獲物を奪うこともある。", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Wolverine_on_rock.jpg/1280px-Wolverine_on_rock.jpg " },
+        { id: 18, name: "ヘラジカ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 230, atk: 45, gachaType: 1,unlocked: false, desc: "偶蹄目シカ科。北欧の森の王。巨大な角の突進力は、自動車をも破壊する。", img: " https://ikimonopedia.com/wp-content/uploads/2025/04/a08942bd0cc1b1d9c908a0afa560b2ce-scaled.jpg" },
+        { id: 19, name: "エゾヒグマ", rarity: RARITY.RARE, type: TYPE.BAL, hp: 280, atk: 80, gachaType: 1,unlocked: false, desc: "食肉目クマ科。日本最大の陸上動物。凄まじい怪力と、時速50kmで走る瞬発力を併せ持つ。<ベアークロー>グーで発動。通常攻撃の1.2倍の威力を叩き出す。", img: " https://s.yimg.jp/i/kids/zukan/photo/animal/mammals/0058/640_480.jpg", skill: { name: "ベアークロー", trigger: 0, type: "ATK_MULTIPLIER", multiplier: 1.2 } },
+        { id: 20, name: "アムールトラ", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 350, atk: 140, gachaType: 1,unlocked: false, desc: "食肉目ネコ科。世界最大のトラ。密林の孤高の帝王として頂点に君臨する。", img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS4h7-gkw0potzjcgkqMSQtSNam8RJKjIAnl1leBE7Hfo6HNX3dRMXZ1eY&s=10" },
+        { id: 21, name: "アフリカゾウ", rarity: RARITY.LEGEND, type: TYPE.DEF, hp: 600, atk: 90,gachaType: 1, unlocked: false, desc: "ゾウ目ゾウ科。地上最大の動物。圧倒的な質量と鼻の力で、並み居る肉食獣を寄せ付けない。<エレファントタックル>グーで発動。大ダメージを与える。", img: " https://upload.wikimedia.org/wikipedia/commons/d/dc/Elephant_near_ndutu.jpg", skill: { name: "エレファントタックル", trigger: 0, type: "ATK_MULTIPLIER", multiplier: 2.0 } },
+        { id: 22, name: "ニホンイノシシ", rarity: RARITY.COMMON, type: TYPE.ATK, hp: 130, atk: 55, gachaType: 1,unlocked: false, desc: "鯨偶蹄目イノシシ科。発達した犬歯は牙となり、低い姿勢からの突進は非常に危険。", img: " https://www.city.maebashi.gunma.jp/material/images/group/46/inosisi1.jpg" },
+        { id: 23, name: "マウンテンゴリラ", rarity: RARITY.EPIC, type: TYPE.BAL, hp: 260, atk: 95, gachaType: 1,unlocked: false, desc: "サル目ヒト科。驚異的な怪力を持つ霊長類。平和主義者で、ドラミングで威嚇する。<ドラミング>パーで発動。自身の攻撃力を増加する。", img: "https://sustainablejapan.jp/wp-content/uploads/2018/11/mountain-gorilla.jpg", skill: { name: "ドラミング", trigger: 2, effect: "atk_up", value: 20 } },
+        { id: 24, name: "アミメキリン", rarity: RARITY.RARE, type: TYPE.BAL, hp: 200, atk: 65, gachaType: 1,unlocked: false, desc: "鯨偶蹄目キリン科。世界で最も背が高い動物。後ろ足による強烈なキックはライオンを即死させる威力。", img: "https://www.city.sendai.jp/zoo/animals/mammal/afurika/images/amimekirin_wbtrm500px.jpg " },
+        { id: 25, name: "カバ", rarity: RARITY.EPIC, type: TYPE.DEF, hp: 400, atk: 100, gachaType: 1,unlocked: false, desc: "鯨偶蹄目カバ科。サバンナ最強の怪物。発達した歯であらゆるものを噛み砕く！<潜水>自動発動。相手のダメージを一度無効化する。", img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/aa/Nijlpaard.jpg/250px-Nijlpaard.jpg", skill: { name: "潜水", type: "ONCE_SHIELD" } },
+        { id: 26, name: "キングコブラ", rarity: RARITY.RARE, type: TYPE.ATK, hp: 120, atk: 90,gachaType: 1, unlocked: false, desc: "有鱗目コブラ科。世界最大の毒蛇。象をも倒す猛毒を持つ。<猛毒の牙>チョキで発動。継続ダメージを与える。", img: "https://images.forbesjapan.com/media/article/78915/images/main_image_978da40a9aa52ae565e7488e350f9db8d1aac7ce.jpg?w=1200", skill: { name: "猛毒の牙", trigger: 1, type: "DOT", power: 15, duration: 4 } },
+        { id: 27, name: "バーバリーライオン", rarity: RARITY.SECRET, type: TYPE.ATK, hp: 800, atk: 150, gachaType: 1,unlocked: false, desc: "食肉目ネコ科。北アフリカに君臨したライオンの亜種。野生絶滅した太古の獅子王だ！<獅子王の咆哮>グーで発動。自身の攻撃力を上げ、相手の攻撃力を下げる。", img: "https://livedoor.sp.blogimg.jp/shindenforest/imgs/0/8/08d008b1.jpg", skill: { name: "獅子王の咆哮", trigger: 0, effect: "royal_roar", value: 30 }},           
+　　{ id: 28, name: "サバクツノトカゲ", rarity: RARITY.EPIC, type: TYPE.DEF, hp: 200, atk: 40, gachaType: 2, unlocked: false, desc: "目から血を飛ばす砂漠の守護者。<ブラッドスプラッシュ>一度だけカウンター。", img: "https://upload.wikimedia.org/wikipedia/commons/e/eb/Phrynosoma_cornutum.jpg", skill: { name: "ブラッドスプラッシュ", type: "COUNTER", count: 1 } },
+        { id: 29, name: "ニホンザル", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 130, atk: 45, gachaType: 2, unlocked: false, desc: "温泉を好む賢いサル。", img: "", skill: null },
+        { id: 30, name: "ウォンバット", rarity: RARITY.COMMON, type: TYPE.DEF, hp: 160, atk: 30, gachaType: 2, unlocked: false, desc: "四角いフンをする不思議な有袋類。", img: "", skill: null },
+        { id: 31, name: "マントヒヒ", rarity: RARITY.RARE, type: TYPE.ATK, hp: 180, atk: 60, gachaType: 2, unlocked: false, desc: "堂々としたマントのような毛並み。", img: "", skill: null },
+        { id: 32, name: "シバイヌ", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 120, atk: 40, gachaType: 2, unlocked: false, desc: "忠誠心あふれる日本の名犬。", img: "", skill: null },
+        { id: 33, name: "ジャガー", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 210, atk: 85, gachaType: 2, unlocked: false, desc: "強力な顎を持つ密林のハンター。", img: "", skill: null },
+        { id: 34, name: "ワニガメ", rarity: RARITY.EPIC, type: TYPE.DEF, hp: 300, atk: 45, gachaType: 2, unlocked: false, desc: "擬態して獲物を待つ。", img: "", skill: null },
+        { id: 35, name: "ヤマアラシ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 170, atk: 50, gachaType: 2, unlocked: false, desc: "鋭い針で身を守る。<トゲトゲ>一度だけカウンター。", img: "", skill: { name: "トゲトゲ", type: "COUNTER", count: 1 } },
+        { id: 36, name: "ビッグホーン", rarity: RARITY.RARE, type: TYPE.ATK, hp: 200, atk: 60, gachaType: 2, unlocked: false, desc: "巨大な角で突進する山岳の覇者。", img: "", skill: null },
+        { id: 37, name: "オオカワウソ", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 190, atk: 70, gachaType: 2, unlocked: false, desc: "アマゾンの川のギャング。<デビルスマイル>攻撃するたび攻撃力増。", img: "", skill: { name: "デビルスマイル", type: "GROWTH", value: 10 } },
+        { id: 38, name: "ラーテル", rarity: RARITY.LEGEND, type: TYPE.ATK, hp: 250, atk: 95, gachaType: 2, unlocked: false, desc: "怖いもの知らずの最強小動物。<不屈の闘志>技を無効化。", img: "", skill: { name: "不屈の闘志", type: "SKILL_NULLIFY" } },
+        { id: 39, name: "ブチハイエナ", rarity: RARITY.RARE, type: TYPE.BAL, hp: 180, atk: 65, gachaType: 2, unlocked: false, desc: "群れで狩りをする賢い肉食獣。", img: "", skill: null },
+        { id: 40, name: "ジャイアントパンダ", rarity: RARITY.EPIC, type: TYPE.BAL, hp: 300, atk: 50, gachaType: 2, unlocked: false, desc: "愛らしい見た目と隠れたパワー。", img: "", skill: null },
+        { id: 41, name: "ミツオビアルマジロ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 150, atk: 35, gachaType: 2, unlocked: false, desc: "球体に変身する。<まるまる>パーで体力回復。", img: "", skill: { name: "まるまる", trigger: 2, type: "HEAL", value: 30 } },
+        { id: 42, name: "シマスカンク", rarity: RARITY.COMMON, type: TYPE.DEF, hp: 140, atk: 30, gachaType: 2, unlocked: false, desc: "強烈な臭いを放つ。<スカンクガス>パーで相手の攻撃低下。", img: "", skill: { name: "スカンクガス", trigger: 2, type: "ATK_DOWN", value: 20 } },
+        { id: 43, name: "リンカルス", rarity: RARITY.RARE, type: TYPE.ATK, hp: 130, atk: 60, gachaType: 2, unlocked: false, desc: "アフリカのキツネ。<毒吐き>グーで毒状態。", img: "", skill: { name: "毒吐き", trigger: 0, type: "DOT", power: 15, duration: 3 } },
+        { id: 44, name: "ヒョウアザラシ", rarity: RARITY.RARE, type: TYPE.ATK, hp: 200, atk: 70, gachaType: 2, unlocked: false, desc: "南極の猛獣。", img: "", skill: null },
+        { id: 45, name: "オオアリクイ", rarity: RARITY.RARE, type: TYPE.BAL, hp: 170, atk: 50, gachaType: 2, unlocked: false, desc: "鋭い爪で蟻塚を壊す。", img: "", skill: null },
+        { id: 46, name: "キタキツネ", rarity: RARITY.COMMON, type: TYPE.BAL, hp: 110, atk: 40, gachaType: 2, unlocked: false, desc: "雪原を駆け抜ける。", img: "", skill: null },
+        { id: 47, name: "ツキノワグマ", rarity: RARITY.EPIC, type: TYPE.BAL, hp: 240, atk: 70, gachaType: 2, unlocked: false, desc: "胸の三日月模様。<月輪>HP減少時、攻撃力増。", img: "", skill: { name: "月輪", type: "PASSIVE_HP", threshold: 0.4, value: 50 } },
+        { id: 48, name: "ハリネズミ", rarity: RARITY.COMMON, type: TYPE.DEF, hp: 100, atk: 25, gachaType: 2, unlocked: false, desc: "トゲトゲ。一度だけカウンター。", img: "", skill: { name: "トゲトゲ", type: "COUNTER", count: 1 } },
+        { id: 49, name: "グレビーシマウマ", rarity: RARITY.RARE, type: TYPE.BAL, hp: 190, atk: 55, gachaType: 2, unlocked: false, desc: "細い縞が美しい。", img: "", skill: null },
+        { id: 50, name: "モロクトカゲ", rarity: RARITY.RARE, type: TYPE.DEF, hp: 140, atk: 40, gachaType: 2, unlocked: false, desc: "砂漠のトゲトゲ。<トゲトゲ>一度だけカウンター。", img: "", skill: { name: "トゲトゲ", type: "COUNTER", count: 1 } },
+        { id: 51, name: "ナイルワニ", rarity: RARITY.EPIC, type: TYPE.ATK, hp: 260, atk: 75, gachaType: 2, unlocked: false, desc: "最強のワニ。<デスロール>チョキで大ダメージ。", img: "", skill: { name: "デスロール", trigger: 1, type: "ATK_MULTIPLIER", multiplier: 1.8 } },
+        { id: 52, name: "ホワイトタイガー", rarity: RARITY.SECRET, type: TYPE.ATK, hp: 400, atk: 120, gachaType: 2, unlocked: false, desc: "白銀の覇者。ずっとカウンター。", img: "", skill: { name: "白銀", type: "COUNTER", count: 99 } }
+    ];
+
+    let userCoins = 500;
+    let currentAnimal = MASTER_DATA[0];
+    let pHP, eHP, enemy, nextCpuMove, pressTimer;
+    let turnCount = 1;
+    let eStatus = { dotDamage: 0, turns: 0 };
+    let pStatus = { isBuffed: false, isShieldUsed: false };
+    let eStatusDebuff = { isActive: false };
+
+    function init() {
+        document.getElementById('coin-amount').innerText = userCoins;
+        const grid = document.getElementById('dex-grid');
+        grid.innerHTML = "";
+        MASTER_DATA.forEach(a => {
+            const card = document.createElement('div');
+            card.className = `card ${a.unlocked ? '' : 'locked'} ${currentAnimal.id === a.id ? 'selected' : ''}`;
+            const badge = a.unlocked ? `<div class="type-badge" style="background:${a.type.color}">${a.type.name[0]}</div>` : '';
+            card.innerHTML = `${badge}<div style="height:60px; overflow:hidden; border-radius:5px; margin-bottom:5px;">${a.unlocked ? `<img src="${a.img}" style="width:100%; height:100%; object-fit:cover;">` : '<span style="font-size:30px; line-height:60px; color:#666;">？</span>'}</div><div style="font-size:8px; white-space:nowrap; overflow:hidden;">${a.unlocked ? a.name : '未知の生物'}</div>`;
+            if (a.unlocked) {
+                card.onclick = () => showModal(a);
+                const startSelection = () => { pressTimer = setTimeout(() => { currentAnimal = JSON.parse(JSON.stringify(a)); alert(a.name + " を相棒に選んだ！"); init(); }, 600); };
+                card.onmousedown = startSelection; card.ontouchstart = startSelection;
+                card.onmouseup = card.ontouchend = card.onmouseleave = () => clearTimeout(pressTimer);
+            }
+            grid.appendChild(card);
+        });
+    }
+
+    function showModal(a) {
+        const rarityTag = document.getElementById('m-rarity');
+        rarityTag.innerText = a.rarity.name;
+        rarityTag.className = "rarity-tag"; // クラスリセット
+        
+        if (a.rarity === RARITY.SECRET) {
+            rarityTag.classList.add("rarity-tag-secret");
+        } else {
+            rarityTag.style.background = a.rarity.color;
+            rarityTag.style.boxShadow = "none";
+            rarityTag.style.border = "none";
+        }
+
+        document.getElementById('m-name').innerText = a.name; 
+        document.getElementById('m-img-display').src = a.img;
+        document.getElementById('m-type').innerText = "タイプ: " + a.type.name;
+        document.getElementById('m-hp').innerText = a.hp;
+        document.getElementById('m-atk').innerText = a.atk;
+        document.getElementById('m-desc').innerText = a.desc;
+        document.getElementById('overlay').style.display = "block";
+        document.getElementById('modal').style.display = "block";
+    }
+
+    function closeModal() {
+    document.getElementById('overlay').style.display = "none";
+    document.getElementById('modal').style.display = "none";
+    document.getElementById('gacha-modal').style.display = "none";
+}
+
+    function playGacha(times, gachaSeries) {
+        const cost = times * 100;
+        if (userCoins < cost) { 
+            alert("コインが足りない！"); 
+            return; 
+        }
+// ガチャ選択画面を開く
+
+function openGachaSelect() {
+    document.getElementById('overlay').style.display = "block";
+    document.getElementById('gacha-modal').style.display = "block";
+}
+
+function closeGachaSelect() {
+    document.getElementById('overlay').style.display = "none";
+    document.getElementById('gacha-modal').style.display = "none";
+}
+
+function playGacha(times, type) {
+
+    const cost = times * 100;
+    if (userCoins < cost) {
+        alert("コインが足りない！");
+        return;
+    }
+
+    userCoins -= cost;
+
+    const pool = MASTER_DATA.filter(a => a.gachaType === type);
+
+    const totalWeight = pool.reduce((s,a)=>s+a.rarity.weight,0);
+
+    for (let i=0;i<times;i++){
+
+        let r = Math.random()*totalWeight;
+
+        const drop = pool.find(a=>{
+            r -= a.rarity.weight;
+            return r<=0;
+        });
+
+        if(drop){
+            drop.unlocked = true;
+            alert("✨"+drop.name+" を発見！");
+        }
+    }
+
+    closeGachaSelect();
+    init();
+    save();
+}
+
+// 既存の closeModal 関数にも追記して、オーバーレイクリック時にガチャ画面も閉じるようにする
+function closeModal() {
+    document.getElementById('overlay').style.display = "none";
+    document.getElementById('modal').style.display = "none";
+    document.getElementById('gacha-modal').style.display = "none"; // 追加
+}
+        // 指定された弾（gachaType）の動物だけをリストアップ
+        const seriesPool = MASTER_DATA.filter(a => a.gachaType === gachaSeries);
+        
+        if (seriesPool.length === 0) {
+            alert("このガチャには対象の動物がいません。");
+            return;
+        }
+
+        userCoins -= cost;
+        let results = [];
+
+        for (let i = 0; i < times; i++) {
+            // その弾の中での重みの合計を計算
+            const totalWeight = seriesPool.reduce((s, a) => s + a.rarity.weight, 0);
+            let r = Math.random() * totalWeight;
+            
+            // 抽選
+            const drop = seriesPool.find(a => { 
+                r -= a.rarity.weight; 
+                return r <= 0; 
+            });
+
+            if (drop) {
+                const target = MASTER_DATA.find(m => m.id === drop.id);
+                if (target && !target.unlocked) {
+                    target.unlocked = true;
+                    results.push(`✨新種: ${target.name}`);
+                } else {
+                    results.push(`${target.name} (重複)`);
+                }
+            }
+        }
+
+        alert(results.join('\n'));
+        init(); 
+        save();
+    }
+
+    function requestDataReset() {
+        if (confirm("データを全てリセットしますか？")) {
+            if (confirm("本当によろしいですか？")) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+    }
+
+    function startBattle() {
+    // 1. シークレット以外の全動物の解放状況を確認
+    const allOthersUnlocked = MASTER_DATA.filter(a => a.id !== 27).every(a => a.unlocked);
+    const secretLion = MASTER_DATA.find(a => a.id === 27);
+
+    // 2. 全解放済み かつ 未取得の場合のみ、伝説の獅子が出現
+    if (allOthersUnlocked && !secretLion.unlocked) {
+        alert("……空気が変わった。伝説の獅子が姿を現す！");
+        enemy = JSON.parse(JSON.stringify(secretLion));
+    } else {
+        // それ以外の場合はバーバリーライオン(ID:27)を完全に除外して抽選
+        const encounterList = MASTER_DATA.filter(a => a.id !== 27);
+        enemy = JSON.parse(JSON.stringify(encounterList[Math.floor(Math.random() * encounterList.length)]));
+    }
+
+        pHP = currentAnimal.hp; 
+        eHP = enemy.hp;
+        turnCount = 1;
+        eStatus = { dotDamage: 0, turns: 0 }; 
+        pStatus = { isBuffed: false, isShieldUsed: false };
+        eStatusDebuff = { isActive: false };
+        
+        const originalData = MASTER_DATA.find(a => a.id === currentAnimal.id);
+        currentAnimal.atk = originalData.atk;
+
+        document.getElementById('p-name').innerText = currentAnimal.name;
+        document.getElementById('e-name').innerText = enemy.rarity === RARITY.SECRET ? "伝説の " + enemy.name : "野生の " + enemy.name;
+        document.getElementById('p-img').src = currentAnimal.img;
+        document.getElementById('e-img').src = enemy.img;
+        document.getElementById('battle-log').innerText = enemy.rarity === RARITY.SECRET ? "獅子王との決別！" : "野生の個体と遭遇！";
+        
+        updateBattleUI();
+        document.getElementById('menu-screen').classList.remove('active');
+        document.getElementById('battle-screen').classList.add('active');
+        setMove();
+    }
+
+    function setMove() {
+        nextCpuMove = Math.floor(Math.random() * 3);
+        const hints = ["✊の予感...", "✌️の気配...", "✋が来そうだ..."];
+        document.getElementById('hint-display').innerText = hints[nextCpuMove];
+        document.getElementById('turn-count').innerText = `${turnCount}ターン目`;
+    }
+
+    function handleFight(pMove) {
+        let logText = "";
+        const s = currentAnimal.skill;
+        let isNullified = false;
+
+        // 【新スキル】ラーテル等の技無効化（敵の行動を制限）
+        if (s && s.type === "SKILL_NULLIFY" && Math.random() < 0.3) {
+            logText += `【スキル】『${s.name}』で敵の動きを封じた！\n`;
+            isNullified = true;
+        }
+
+        // 相手の行動決定前または無効化時の分岐
+        if (isNullified) {
+            // 無効化成功時はダメージ計算のみ
+            if ((pMove === 0 && nextCpuMove === 1) || (pMove === 1 && nextCpuMove === 2) || (pMove === 2 && nextCpuMove === 0)) {
+                eHP -= currentAnimal.atk;
+                logText += "敵は動けず、攻撃がヒット！";
+            }
+        } else {
+            // 通常のバトルロジック
+            if (pMove === nextCpuMove) {
+                logText += "あいこ！ダメージなし。";
+            } else if ((pMove === 0 && nextCpuMove === 1) || (pMove === 1 && nextCpuMove === 2) || (pMove === 2 && nextCpuMove === 0)) {
+                // プレイヤー勝利
+                let finalDamage = currentAnimal.atk;
+                
+                // 攻撃力増スキル (オオカワウソ等)
+                if (s && s.type === "GROWTH") {
+                    currentAnimal.atk += s.value;
+                    logText += `【スキル】『${s.name}』攻撃力が ${s.value} 上がった！\n`;
+                }
+                
+                eHP -= finalDamage;
+                logText += `${finalDamage} のダメージを与えた！`;
+
+                // 毒・回復・攻撃低下などの条件発動
+                if (s && pMove === s.trigger) {
+                    if (s.type === "DOT") {
+                        eStatus.dotDamage = s.power;
+                        eStatus.turns = s.duration;
+                        logText += `\n【スキル】『${s.name}』で毒状態！`;
+                    } else if (s.type === "HEAL") {
+                        pHP = Math.min(currentAnimal.hp, pHP + s.value);
+                        logText += `\n【スキル】『${s.name}』で体力が ${s.value} 回復！`;
+                    } else if (s.type === "ATK_DOWN") {
+                        enemy.atk = Math.max(10, enemy.atk - s.value);
+                        logText += `\n【スキル】『${s.name}』で敵の攻撃力が下がった！`;
+                    }
+                }
+            } else {
+                // プレイヤー敗北（敵の攻撃）
+                if (s && s.type === "COUNTER" && s.count > 0) {
+                    eHP -= Math.floor(currentAnimal.atk * 0.5);
+                    s.count--;
+                    logText += `【スキル】『${s.name}』で反撃！`;
+                } else if (s && s.type === "ONCE_SHIELD" && !pStatus.isShieldUsed) {
+                    logText += `【スキル】『${s.name}』で攻撃を無効化！`;
+                    pStatus.isShieldUsed = true;
+                } else {
+                    pHP -= enemy.atk;
+                    logText += "ダメージを受けた！";
+                }
+            }
+        }
+
+        // ターン終了処理
+        if (eStatus.turns > 0) {
+            eHP -= eStatus.dotDamage;
+            eStatus.turns--;
+            logText += `\n(毒ダメージ！ 残り${eStatus.turns}T)`;
+        }
+
+        document.getElementById('battle-log').innerText = logText;
+        updateBattleUI();
+
+        if (eHP <= 0 || pHP <= 0) {
+            setTimeout(() => {
+                if (eHP <= 0) {
+                    const reward = Math.floor(Math.random() * 100) + 50;
+                    userCoins += reward;
+                    const target = MASTER_DATA.find(a => a.id === enemy.id);
+                    if (target && !target.unlocked) { target.unlocked = true; alert("新種発見！"); }
+                    alert(`勝利！ 💰${reward} 獲得`);
+                } else {
+                    alert("敗北...");
+                }
+                back();
+            }, 500);
+        } else {
+            turnCount++;
+            setMove();
+        }
+    }
+
+    function updateBattleUI() {
+        const pHPFill = document.getElementById('p-hp-fill');
+        const eHPFill = document.getElementById('e-hp-fill');
+        pHPFill.style.width = Math.max(0, (pHP / currentAnimal.hp * 100)) + "%";
+        eHPFill.style.width = Math.max(0, (eHP / enemy.hp * 100)) + "%";
+        pHPFill.style.background = pStatus.isBuffed ? "#f1c40f" : "#2ecc71";
+        if (eStatus.turns > 0) eHPFill.style.background = "#9b59b6";
+        else if (eStatusDebuff.isActive) eHPFill.style.background = "#3498db";
+        else eHPFill.style.background = "#2ecc71";
+    }
+
+    function back() {
+        document.getElementById('battle-screen').classList.remove('active');
+        document.getElementById('menu-screen').classList.add('active');
+        save(); init();
+    }
+
+    function save() {
+        localStorage.setItem('animal_coins', userCoins);
+        localStorage.setItem('animal_unlocked', JSON.stringify(MASTER_DATA.map(a => a.unlocked)));
+    }
+
+    function load() {
+        const c = localStorage.getItem('animal_coins');
+        if (c) userCoins = parseInt(c);
+        const u = localStorage.getItem('animal_unlocked');
+        if (u) {
+            const arr = JSON.parse(u);
+            MASTER_DATA.forEach((a, i) => { if(arr[i]) a.unlocked = true; });
+        }
+    }
+
+    load(); init();
+</script>
+</body>
+</html>
